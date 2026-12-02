@@ -290,8 +290,13 @@ async function tick() {
   // ── 6. Real buys ────────────────────────────────────────────────────────────
   // All pending buys run in parallel so multiple signals don't queue up.
   // Each buy is independent — a failure on one doesn't block the others.
-  const MAX_BUY_RETRIES = 5; // raised from 2 — RPC blips shouldn't kill a valid signal
+  const MAX_BUY_RETRIES   = 5;                // RPC blips shouldn't kill a valid signal
+  const MAX_SIGNAL_AGE_MS = 15 * 60 * 1000;  // reject signals older than 15 min — price has moved too much
+  const MAX_OPEN_REAL     = 4;               // cap concurrent real trades to limit correlated losses
   if (liveEnabled) {
+    const openRealCount = (memeState.paperTrades.trades || [])
+      .filter(t => t.status === "open" && t.realTrade?.status === "open").length;
+
     const toBuy = (memeState.paperTrades.trades || []).filter(pt =>
       pt.status === "open" &&
       (!pt.realTrade ||
@@ -303,6 +308,19 @@ async function tick() {
       log("Buying %d signal(s) in parallel…", toBuy.length);
 
       await Promise.all(toBuy.map(async pt => {
+        // Reject signals older than 15 min — entry price has moved too much since detection
+        const signalAgeMs = now - (pt.openedAt || now);
+        if (signalAgeMs > MAX_SIGNAL_AGE_MS && !pt.realTrade) {
+          pt.realTrade = { status: "buy_failed", error: "Signal too stale (>15 min)", retryCount: MAX_BUY_RETRIES };
+          stateDirty = true;
+          err("Skipping stale signal %s (detected %dm ago)", pt.symbol, Math.round(signalAgeMs / 60000));
+          return;
+        }
+        // Cap concurrent open real trades — prevents over-exposure on correlated memecoins
+        if (openRealCount >= MAX_OPEN_REAL && !pt.realTrade) {
+          log("Max concurrent trades (%d) reached — skipping %s", MAX_OPEN_REAL, pt.symbol);
+          return;
+        }
         // Check on-chain balance first — prevents double-buy after a crash mid-save
         try {
           const existingBalance = await getTokenBalance(pt.mint);
