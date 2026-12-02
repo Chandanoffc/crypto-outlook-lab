@@ -192,7 +192,7 @@ async function priceTick() {
           trade.realTrade.sellFeeDragPct = result.feeDragPct;
           trade.realTrade.closedAt      = now;
           const totalFee = ((trade.realTrade.buyFeeDragPct || 0) + (result.feeDragPct || 0));
-          log("Sold %s → $%s USDC (tx %s, round-trip fee drag ~%.1f%%)", trade.symbol, result.usdcReceived.toFixed(2), result.txSig, totalFee);
+          log("Sold %s → $%s USDC (tx %s, round-trip fee drag ~%s%%)", trade.symbol, result.usdcReceived.toFixed(2), result.txSig, totalFee.toFixed(1));
           sendDiscordSell(liveTradeWebhook, trade, result);
           // Reclaim ATA rent after full sell (~0.002 SOL / ~$0.30 per closed account)
           closeEmptyTokenAccounts().then(n => { if (n > 0) log("Reclaimed %d empty ATA(s) (~%s SOL)", n, (n * 0.002).toFixed(3)); }).catch(() => {});
@@ -332,26 +332,33 @@ async function tick() {
     );
 
     if (toBuy.length) {
-      log("Buying %d signal(s) in parallel…", toBuy.length);
+      // Buy serially (not parallel) so the concurrent count updates between each buy.
+      // Parallel buys all read openRealCount=N at the same time and all pass the cap check,
+      // causing a buy storm on startup when many signals are queued.
+      log("Buying %d signal(s) serially…", toBuy.length);
 
-      await Promise.all(toBuy.map(async pt => {
+      for (const pt of toBuy) {
+        // Re-check concurrent count before each buy — may have changed from prior iteration
+        const currentOpenCount = (memeState.paperTrades.trades || [])
+          .filter(t => t.status === "open" && t.realTrade?.status === "open").length;
+
         // Reject signals older than 15 min — entry price has moved too much since detection
         const signalAgeMs = now - (pt.openedAt || now);
         if (signalAgeMs > MAX_SIGNAL_AGE_MS && !pt.realTrade) {
           pt.realTrade = { status: "buy_failed", error: "Signal too stale (>15 min)", retryCount: MAX_BUY_RETRIES };
           stateDirty = true;
           err("Skipping stale signal %s (detected %dm ago)", pt.symbol, Math.round(signalAgeMs / 60000));
-          return;
+          continue;
         }
         // SOL circuit breaker — pause new entries when SOL is in risk-off mode
         if (solRegimePaused && !pt.realTrade) {
           log("SOL regime risk-off — skipping new buy for %s", pt.symbol);
-          return;
+          continue;
         }
-        // Cap concurrent open real trades — prevents over-exposure on correlated memecoins
-        if (openRealCount >= MAX_OPEN_REAL && !pt.realTrade) {
+        // Cap concurrent open real trades — re-checked each iteration so serial buys respect the cap
+        if (currentOpenCount >= MAX_OPEN_REAL && !pt.realTrade) {
           log("Max concurrent trades (%d) reached — skipping %s", MAX_OPEN_REAL, pt.symbol);
-          return;
+          continue;
         }
         // Check on-chain balance first — prevents double-buy after a crash mid-save
         try {
@@ -360,7 +367,7 @@ async function tick() {
             log("Already hold %s on-chain (%s tokens) — recovering trade state", pt.symbol, existingBalance);
             pt.realTrade = { status: "open", tokensReceived: existingBalance, openedAt: now, recoveredFromChain: true };
             stateDirty = true;
-            return;
+            continue;
           }
         } catch (e) {
           log("Balance check failed for %s: %s — proceeding with buy", pt.symbol, e.message);
@@ -381,7 +388,7 @@ async function tick() {
             buyFeeDragPct:  result.feeDragPct,
             openedAt:       now,
           };
-          log("Bought %s → tx %s (fee drag %.1f%%)", pt.symbol, result.txSig, result.feeDragPct || 0);
+          log("Bought %s → tx %s (fee drag ~%s%%)", pt.symbol, result.txSig, (result.feeDragPct || 0).toFixed(1));
           sendDiscordBuy(liveTradeWebhook, pt, result);
         } catch (e) {
           const retryCount = (pt.realTrade?.retryCount || 0) + 1;
@@ -393,7 +400,8 @@ async function tick() {
           }
         }
         stateDirty = true;
-      }));
+        await saveIfDirty(true); // save after each buy so state is durable before next iteration
+      }
 
       await saveIfDirty(true);
     }
