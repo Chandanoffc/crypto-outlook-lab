@@ -1,0 +1,17 @@
+{
+  "name": "alphapulse-perps",
+  "version": "1.0.0",
+  "description": "AlphaPulse — standalone perpetual futures swing signal detector",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dry-run": "node index.js --dry-run",
+    "test-signal": "node index.js --test-signal"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
