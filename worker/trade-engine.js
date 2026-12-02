@@ -161,12 +161,14 @@ async function priceTick() {
           trade.realTrade.manualClose = true;
         } else {
           const result = await sellToken(trade.mint, onChainBalance);
-          trade.realTrade.status       = "closed";
-          trade.realTrade.exitTxSig    = result.txSig;
-          trade.realTrade.usdcReceived = result.usdcReceived;
-          trade.realTrade.actualExit   = result.actualPrice;
-          trade.realTrade.closedAt     = now;
-          log("Sold %s → $%s USDC (tx %s)", trade.symbol, result.usdcReceived.toFixed(2), result.txSig);
+          trade.realTrade.status        = "closed";
+          trade.realTrade.exitTxSig     = result.txSig;
+          trade.realTrade.usdcReceived  = result.usdcReceived;
+          trade.realTrade.actualExit    = result.actualPrice;
+          trade.realTrade.sellFeeDragPct = result.feeDragPct;
+          trade.realTrade.closedAt      = now;
+          const totalFee = ((trade.realTrade.buyFeeDragPct || 0) + (result.feeDragPct || 0));
+          log("Sold %s → $%s USDC (tx %s, round-trip fee drag ~%.1f%%)", trade.symbol, result.usdcReceived.toFixed(2), result.txSig, totalFee);
           sendDiscordSell(liveTradeWebhook, trade, result);
         }
       } catch (e) {
@@ -346,9 +348,10 @@ async function tick() {
             usdcSpent:      result.usdcSpent,
             tokensReceived: result.tokensReceived,
             actualEntry:    result.actualPrice,
+            buyFeeDragPct:  result.feeDragPct,
             openedAt:       now,
           };
-          log("Bought %s → tx %s", pt.symbol, result.txSig);
+          log("Bought %s → tx %s (fee drag %.1f%%)", pt.symbol, result.txSig, result.feeDragPct || 0);
           sendDiscordBuy(liveTradeWebhook, pt, result);
         } catch (e) {
           const retryCount = (pt.realTrade?.retryCount || 0) + 1;
