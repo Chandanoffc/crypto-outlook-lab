@@ -23,9 +23,11 @@ const { defaultState: memeDefault, runMemeAutoScan, checkMemeMilestones, fireMil
 const { checkPaperTrades } = require("../lib/meme-papertrades");
 const { buyToken, sellToken, getTokenBalance, topUpSolIfNeeded, closeEmptyTokenAccounts, REAL_TRADE_USDC } = require("../lib/solana-trader");
 
-const PRICE_TICK_MS = parseInt(process.env.PRICE_TICK_MS || "15000"); // price check + sell every 15s
-const TICK_MS       = parseInt(process.env.TICK_MS || "30000");       // full tick (buys + scan) every 30s
-const SCAN_EVERY_MS = 120_000; // run full signal scan every 2 min (same cadence as before)
+const PRICE_TICK_MS        = parseInt(process.env.PRICE_TICK_MS || "15000");
+const TICK_MS              = parseInt(process.env.TICK_MS || "30000");
+const SCAN_EVERY_MS        = 120_000;
+const SOL_REGIME_DROP_PCT  = -2.5;   // pause new buys if SOL drops >2.5% in 1h
+const SOL_REGIME_CHECK_MS  = 5 * 60 * 1000; // re-check SOL regime every 5 min
 
 // ── State held in memory between ticks ───────────────────────────────────────
 let memeState        = memeDefault();
@@ -35,9 +37,11 @@ let closedTradeCount = 0;
 let lastCleanupAt    = 0;
 let lastDailyReportAt = 0;
 let stateDirty       = false; // only save to DB when state actually changed
-let cachedSettings   = {};
-let settingsCachedAt = 0;
-const SETTINGS_TTL   = 5 * 60 * 1000; // re-read settings every 5 min
+let cachedSettings    = {};
+let settingsCachedAt  = 0;
+const SETTINGS_TTL    = 5 * 60 * 1000;
+let solRegimePaused   = false; // true when SOL is in risk-off mode (>2.5% drop in 1h)
+let lastSolRegimeAt   = 0;
 const MAX_CONSECUTIVE_FAILS = 5;
 
 // ── Logging ───────────────────────────────────────────────────────────────────
@@ -70,6 +74,26 @@ async function getSettings() {
   cachedSettings   = row?.state?.settings || {};
   settingsCachedAt = Date.now();
   return cachedSettings;
+}
+
+// ── SOL regime circuit breaker ────────────────────────────────────────────────
+// Fetches SOL 1h price change from DexScreener. If SOL drops >2.5% in 1h,
+// pause new buys — memecoins correlate strongly with SOL risk-off moves.
+async function checkSolRegime() {
+  const now = Date.now();
+  if (now - lastSolRegimeAt < SOL_REGIME_CHECK_MS) return; // use cached value
+  lastSolRegimeAt = now;
+  try {
+    const r = await fetch("https://api.dexscreener.com/latest/dex/tokens/So11111111111111111111111111111111111111112");
+    const d = await r.json();
+    const sol = (d.pairs || []).find(p => p.chainId === "solana" && p.quoteToken?.symbol === "USDC");
+    if (!sol) return;
+    const h1Change = sol.priceChange?.h1 ?? 0;
+    const wasPaused = solRegimePaused;
+    solRegimePaused = h1Change <= SOL_REGIME_DROP_PCT;
+    if (solRegimePaused && !wasPaused) log("SOL regime: RISK-OFF (1h change %.1f%%) — pausing new buys", h1Change);
+    if (!solRegimePaused && wasPaused) log("SOL regime: RISK-ON (1h change %.1f%%) — resuming new buys", h1Change);
+  } catch { /* non-fatal — keep prior cached value */ }
 }
 
 // ── Save state only when dirty ────────────────────────────────────────────────
@@ -170,6 +194,8 @@ async function priceTick() {
           const totalFee = ((trade.realTrade.buyFeeDragPct || 0) + (result.feeDragPct || 0));
           log("Sold %s → $%s USDC (tx %s, round-trip fee drag ~%.1f%%)", trade.symbol, result.usdcReceived.toFixed(2), result.txSig, totalFee);
           sendDiscordSell(liveTradeWebhook, trade, result);
+          // Reclaim ATA rent after full sell (~0.002 SOL / ~$0.30 per closed account)
+          closeEmptyTokenAccounts().then(n => { if (n > 0) log("Reclaimed %d empty ATA(s) (~%s SOL)", n, (n * 0.002).toFixed(3)); }).catch(() => {});
         }
       } catch (e) {
         const isDeadToken = e.message.includes("NO_ROUTES_FOUND") || e.message.includes("No routes found");
@@ -290,11 +316,10 @@ async function tick() {
   }
 
   // ── 6. Real buys ────────────────────────────────────────────────────────────
-  // All pending buys run in parallel so multiple signals don't queue up.
-  // Each buy is independent — a failure on one doesn't block the others.
-  const MAX_BUY_RETRIES   = 5;                // RPC blips shouldn't kill a valid signal
-  const MAX_SIGNAL_AGE_MS = 15 * 60 * 1000;  // reject signals older than 15 min — price has moved too much
-  const MAX_OPEN_REAL     = 4;               // cap concurrent real trades to limit correlated losses
+  const MAX_BUY_RETRIES   = 5;
+  const MAX_SIGNAL_AGE_MS = 15 * 60 * 1000;
+  const MAX_OPEN_REAL     = 4;
+  await checkSolRegime();
   if (liveEnabled) {
     const openRealCount = (memeState.paperTrades.trades || [])
       .filter(t => t.status === "open" && t.realTrade?.status === "open").length;
@@ -316,6 +341,11 @@ async function tick() {
           pt.realTrade = { status: "buy_failed", error: "Signal too stale (>15 min)", retryCount: MAX_BUY_RETRIES };
           stateDirty = true;
           err("Skipping stale signal %s (detected %dm ago)", pt.symbol, Math.round(signalAgeMs / 60000));
+          return;
+        }
+        // SOL circuit breaker — pause new entries when SOL is in risk-off mode
+        if (solRegimePaused && !pt.realTrade) {
+          log("SOL regime risk-off — skipping new buy for %s", pt.symbol);
           return;
         }
         // Cap concurrent open real trades — prevents over-exposure on correlated memecoins
