@@ -1,5 +1,53 @@
 # Soloris Signals — Daily Agent Log
 
+## 2026-12-03
+
+**EMAPerps**: ⚠️ Could not fetch live state — same network blocker, unresolved (day 61).
+
+**BTC**: ⚠️ Could not fetch — same blocker.
+
+---
+
+### ⚠️ Blocker persists (day 61) — not a re-notify day per cadence
+
+Re-confirmed via `curl -v` and `WebFetch`: `soloris-signals.vercel.app` and `fapi.binance.com` are both still denied — `curl` gets `403 Forbidden (agent proxy: no rule or network setting allows this host)` at the CONNECT level, `WebFetch` gets `ENOTFOUND` for both hosts. `get_environment` still shows the Default environment as `limited` network with an empty `allowed_hosts` list. Attempted `update_environment` to add both hosts — refused with the same reason as every prior attempt: it needs a person's live approval and nobody is present on this scheduled run.
+
+**Fix (unchanged)**: start this routine with "Run now" and approve the host-allowlist prompt when it appears, or add `soloris-signals.vercel.app` and `fapi.binance.com` directly in Environment settings → Network access (Default environment).
+
+Tasks 1 and 3 (health check, performance analysis) not run today — no live balance, positions, BTC price, or closed-trade data was available; none of today's numbers are fabricated.
+
+**Notification**: last push notification was day 59 (2026-12-01). Per the established cadence (…56 → 59 → 62), today (day 61) is one day before the next scheduled re-notify (day 62, 2026-12-04) and nothing material changed since day 60 — no notification sent today.
+
+### Research findings (Task 2)
+
+Full web research completed via `WebSearch` across all five required areas. As on every recent day, nothing rigorously sourced, dated to this week, and validated against our own trade data turned up to justify a strategy change:
+
+- **Trending setups/coins**: no verifiable December 2026 coin-level setup list surfaced. DefiLlama's latest dated snapshot (mid/late November 2026) shows total onchain perp volume ~$23.4B/24h, led by Hyperliquid (~$6.2–9.7B), then Lighter and Variational; a March 2026 Sygnum note on HIP-3 commodity perps (oil/metals) taking >67% share on Hyperliquid is old and off-topic for our USDT-perp universe. No symbol-universe or market-structure change justified.
+- **EMA pullback backtests**: still no transparent, dated, crypto-specific EMA-pullback backtest with fees included. The recurring ~67.9% WR claim (DEV.to) remains unsourced promotional content tied to a signal vendor; a fresh arXiv note again flags that published EMA-strategy studies routinely omit fees/slippage/transaction costs, inflating reported win rates. Reinforces that this engine's own fixed-% SL/TP (2R/4R) design plus its modeled 0.08% fill slippage is the right shape — no change made, still no closed-trade data to validate any entry-timing tweak against.
+- **Volume/MACD/RSI confluence**: one concrete, reusable pattern surfaced — an open-source perp script (CryptoFlux Dynamo) gates every entry on a "volume impulse" (current volume ≥1.15× a 34-bar baseline, or z-score >0.5) plus RSI+MFI both ≥55, and treats a shallow EMA retracement + impulse + histogram confirmation as a distinct "micro pullback" entry. Conceptually similar to the volume-confirmation idea already queued in this log for prior days (pullback-phase volume < impulse-phase volume) — still not implemented, needs backtesting against our own closed trades (blocked) before sizing any bonus.
+- **ADX/RSI/MACD combination**: no new rigorous backtest found beyond exchange-education content (KuCoin, Bybit) repeating that MACD+RSI is the most common 2026 pairing and that ADX is a trend-strength filter, not a direction signal — both already encoded here (`adx4h >= 25` bonus, `<18` ranging-skip for P/Q, RSI directional gate). No change needed.
+- **Funding rate edge**: unchanged conclusion — extreme funding marks crowded, leveraged positioning and is most reliable as confirmation (combined with OI decline / price action), not a standalone entry trigger; thresholds cited (±0.05–0.1% per interval) vary by source and aren't independently validated. `fundingRate` is already captured and surfaced per-signal; still not promoted to a quality bonus without backtesting against this platform's own trades.
+
+### Changes implemented
+
+No code changes. Static review confirms nothing has drifted since yesterday's commit (HEAD was `14972f6` — all from an unrelated, same-day manual session on the memecoin/alphapulse engines in this repo, outside EMAPerps' scope):
+
+- `node --check` on every tracked `.js` file in the repo — all clean.
+- Guardrails re-verified with no drift: `MIN_ALERT_QUALITY=95` (83 floor respected), `$200M` volume floor (`quoteVolume < 200_000_000` gate intact), `PAPER_LEVERAGE=5`, `PAPER_SIZE_QUALITY_CEIL=110`, RSI gate still `38–56` long / `44–62` short.
+- Grepped for `TODO`/`FIXME`/`XXX` markers and stale `ClaudePerps`/`CLAUDEPERPS` references across `lib/`, `api/`, `emaperps.js`, `emaperps.html` — none found (the `.claude/daily-agent.md` historical mention of the 2026-09-25 removal is intentional, not stale).
+
+After 61 consecutive days of review sweeps with no new EMAPerps code landing and no fresh research finding, the discoverable-by-static-review backlog remains exhausted. No speculative changes made — none of today's research or code review produced data-backed justification for one.
+
+**Considered but deferred** (unchanged — still no trade data to validate any of them against): EMA-pullback volume-confirmation filter (pullback volume < impulse volume, now also echoed by the CryptoFlux Dynamo pattern above), funding-rate-extreme contrarian bonus gated on OI decline + not fighting the BTC 4H macro trend filter, RSI-band widening toward the 55–85 range research keeps surfacing.
+
+### Watch tomorrow
+
+- **Priority, now 61 days running**: network access to `soloris-signals.vercel.app` and `fapi.binance.com` needs to be restored — one `update_environment` (or `create_environment`) approval on a live "Run now" session closes this out.
+- Once access is restored: run the full health check + performance analysis backlog, then backtest the queued filter ideas (volume-confirmation, funding-rate-contrarian+OI, RSI-band widening) before implementing any of them.
+- Next re-notify around day 62 (2026-12-04) if the blocker is still live.
+
+---
+
 ## 2026-12-02
 
 **EMAPerps**: ⚠️ Could not fetch live state — same network blocker, unresolved (day 60).
