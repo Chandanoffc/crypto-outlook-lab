@@ -267,15 +267,14 @@ async function priceTick() {
 }
 
 // ── Main tick (30s — buys + signal scan only) ─────────────────────────────────
+// priceTick() runs every 15s via priceLoop() — do NOT call it here too.
+// Calling it from both loops causes concurrent duplicate sell attempts on the same trade.
 async function tick() {
   const now      = Date.now();
   const settings = await getSettings();
   const webhook          = settings.discordWebhook   || process.env.DISCORD_WEBHOOK || "";
   const liveTradeWebhook = settings.liveTradeWebhook || process.env.LIVE_TRADE_WEBHOOK || webhook;
   const liveEnabled      = !!(process.env.TRADING_WALLET_PRIVKEY) && !settings.liveTrading?.paused;
-
-  // Price check + sells run in priceTick() — skip duplicating here
-  const { justSold } = await priceTick();
 
   // ── Daily report at midnight UTC ─────────────────────────────────────────
   const REPORT_EVERY_MS = 24 * 60 * 60 * 1000;
@@ -458,11 +457,18 @@ function sendDiscordPartialExit(webhook, trade, result, level, fraction, gainPct
 function sendDiscordSell(webhook, trade, result) {
   if (!webhook) return;
   const sym    = trade.symbol || trade.name || trade.mint.slice(0, 8);
-  const pnl    = result.usdcReceived - (trade.realTrade.usdcSpent || 0);
+  // Include partial exit proceeds so P&L is correct after house-money sells
+  const partialReceived = (trade.realTrade.partialExits || []).reduce((s, p) => s + (p.usdcReceived || 0), 0);
+  const totalReceived   = result.usdcReceived + partialReceived;
+  const pnl    = totalReceived - (trade.realTrade.usdcSpent || 0);
   const pnlPct = trade.realTrade.usdcSpent
     ? ((pnl / trade.realTrade.usdcSpent) * 100).toFixed(1) : "?";
   const isWin  = pnl >= 0;
-  const reason = trade.closeReason === "tp" ? "TP hit" : trade.closeReason === "sl" ? "SL hit" : trade.closeReason === "trail" ? "Trail stop" : "Expired";
+  const reason = trade.closeReason === "tp" ? "TP hit"
+    : trade.closeReason === "sl"     ? "SL hit"
+    : trade.closeReason === "trail"  ? "Trail stop"
+    : trade.closeReason === "zombie" ? "Zombie exit"
+    : "Expired";
   fetch(webhook, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ embeds: [{
@@ -472,7 +478,7 @@ function sendDiscordSell(webhook, trade, result) {
       fields: [
         { name: "Mint CA",  value: `\`${trade.mint}\``, inline: false },
         { name: "USDC In",  value: `$${(trade.realTrade.usdcSpent || 0).toFixed(2)}`, inline: true },
-        { name: "USDC Out", value: `$${result.usdcReceived.toFixed(2)}`, inline: true },
+        { name: "USDC Out", value: `$${totalReceived.toFixed(2)}${partialReceived > 0 ? ` (+$${partialReceived.toFixed(2)} partials)` : ""}`, inline: true },
         { name: "Real P&L", value: `${isWin ? "+" : ""}$${pnl.toFixed(2)} (${isWin ? "+" : ""}${pnlPct}%)`, inline: true },
         { name: "Tx",       value: `[View on Solscan](https://solscan.io/tx/${result.txSig})`, inline: false },
       ],
