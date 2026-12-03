@@ -91,8 +91,8 @@ async function checkSolRegime() {
     const h1Change = sol.priceChange?.h1 ?? 0;
     const wasPaused = solRegimePaused;
     solRegimePaused = h1Change <= SOL_REGIME_DROP_PCT;
-    if (solRegimePaused && !wasPaused) log("SOL regime: RISK-OFF (1h change %.1f%%) — pausing new buys", h1Change);
-    if (!solRegimePaused && wasPaused) log("SOL regime: RISK-ON (1h change %.1f%%) — resuming new buys", h1Change);
+    if (solRegimePaused && !wasPaused) log("SOL regime: RISK-OFF (1h change %s%%) — pausing new buys", h1Change.toFixed(1));
+    if (!solRegimePaused && wasPaused) log("SOL regime: RISK-ON (1h change %s%%) — resuming new buys", h1Change.toFixed(1));
   } catch { /* non-fatal — keep prior cached value */ }
 }
 
@@ -139,7 +139,7 @@ async function priceTick() {
           log("No on-chain balance for partial exit %s — skipping", trade.symbol);
           continue;
         }
-        const sellAmount = onChainBalance * fraction;
+        const sellAmount = onChainBalance * fraction * 0.999; // 0.1% buffer — float precision vs on-chain raw amount
         const result     = await sellToken(trade.mint, sellAmount);
         trade.realTrade.partialExits = trade.realTrade.partialExits || [];
         trade.realTrade.partialExits.push({
