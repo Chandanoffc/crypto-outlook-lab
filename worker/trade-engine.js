@@ -184,7 +184,8 @@ async function priceTick() {
           trade.realTrade.closedAt    = now;
           trade.realTrade.manualClose = true;
         } else {
-          const result = await sellToken(trade.mint, onChainBalance);
+          const sellRetry = trade.realTrade.sellRetryCount || 0;
+          const result = await sellToken(trade.mint, onChainBalance, sellRetry);
           trade.realTrade.status        = "closed";
           trade.realTrade.exitTxSig     = result.txSig;
           trade.realTrade.usdcReceived  = result.usdcReceived;
@@ -192,7 +193,7 @@ async function priceTick() {
           trade.realTrade.sellFeeDragPct = result.feeDragPct;
           trade.realTrade.closedAt      = now;
           const totalFee = ((trade.realTrade.buyFeeDragPct || 0) + (result.feeDragPct || 0));
-          log("Sold %s → $%s USDC (tx %s, round-trip fee drag ~%s%%)", trade.symbol, result.usdcReceived.toFixed(2), result.txSig, totalFee.toFixed(1));
+          log("Sold %s → $%s USDC (tx %s, slippage %dbps, round-trip fee drag ~%s%%)", trade.symbol, result.usdcReceived.toFixed(2), result.txSig, result.slippageBps, totalFee.toFixed(1));
           sendDiscordSell(liveTradeWebhook, trade, result);
           // Reclaim ATA rent after full sell (~0.002 SOL / ~$0.30 per closed account)
           closeEmptyTokenAccounts().then(n => { if (n > 0) log("Reclaimed %d empty ATA(s) (~%s SOL)", n, (n * 0.002).toFixed(3)); }).catch(() => {});
