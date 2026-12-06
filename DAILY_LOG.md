@@ -1,5 +1,55 @@
 # Soloris Signals — Daily Agent Log
 
+## 2026-12-06
+
+**EMAPerps**: ⚠️ Could not fetch live state — same network blocker, unresolved (day 64).
+
+**BTC**: ⚠️ Could not fetch — same blocker.
+
+---
+
+### ⚠️ Blocker persists (day 64) — not a re-notify day per cadence
+
+Re-confirmed via `curl -v`: `soloris-signals.vercel.app:443` and `fapi.binance.com:443` both still return `403 Forbidden (agent proxy: no rule or network setting allows this host)` at the CONNECT level. `get_environment` still shows the Default environment as `limited` network with an empty `allowed_hosts` list, `editable_by_you: true`. Attempted `update_environment` to add both hosts — refused: it needs a person's live approval and nobody is present on this scheduled run (same refusal as every prior attended attempt).
+
+**Fix (unchanged)**: start this routine with "Run now" and approve the host-allowlist prompt when it appears, or add `soloris-signals.vercel.app` and `fapi.binance.com` directly in Environment settings → Network access (Default environment).
+
+Checked platform health independent of the blocked hosts via a push-scoped repo attach + `gh api`: last 15 Actions runs (`Hourly Scan`, `Upbit Listing Alerts`, `Daily Strategy Digest`) all `completed`/`success` through 2026-12-06T01:55 UTC. 0 open issues, 0 open PRs. No sign of platform-side trouble — this remains an egress-policy problem on the agent's container, not the platform.
+
+Tasks 1 and 3 (health check, performance analysis) not run today — no live balance, positions, BTC price, or closed-trade data was available; none of today's numbers are fabricated.
+
+**Notification**: last push notification was day 62 (2026-12-04). Per the established cadence (…56 → 59 → 62 → 65), today (day 64) is before the next scheduled re-notify (day 65, 2026-12-07) and nothing material changed since day 63 — no notification sent today.
+
+### Research findings (Task 2)
+
+Full web research completed via `WebSearch` across all five required areas. Same conclusion as every recent day — nothing rigorously sourced, dated to this week, and validated against our own trade data turned up to justify a strategy change:
+
+- **Trending setups/coins**: no verifiable, clearly-dated December 2026 coin-level setup list surfaced; most results were undated, from June 2026 (MEXC/crypto.news: TRUMP, VVV, GWEI, H, SEI movers) or earlier. DefiLlama's Dec 1 2026 snapshot (perp volume ~$26.5B/24h, -25.6% WoW, led by Hyperliquid) is already logged from yesterday. No symbol-universe or market-structure change justified.
+- **EMA pullback backtests**: still no transparent, dated, crypto-specific EMA-pullback backtest with fees included. The recurring ~67.9% WR claim (DEV.to/TrendRider) remains unsourced promotional content tied to a signal vendor/bot. A TradesViz futures (non-crypto) EMA-pullback validation run showed a 14.3% win rate with only 7 trades — another reminder that small-sample and non-crypto backtests shouldn't drive a change here. No change made — still no closed-trade data to validate any entry-timing tweak against.
+- **Volume/MACD/RSI confluence**: a KuCoin "double confirmation" write-up (RSI>50 + MACD histogram>0 + MACD line above signal) describes the same validated-shape idea queued in this log for weeks — still not implemented, needs backtesting against our own closed trades (blocked) before sizing any bonus.
+- **ADX/RSI/MACD combination**: no new rigorous backtest beyond broker-education content (Bybit, BingX) repeating that ADX measures trend strength (not direction) and should gate RSI/MACD signals — both already encoded here (`adx4h >= 25` bonus, `<18` ranging-skip for P/Q, RSI directional gate). No change needed.
+- **Funding rate edge**: unchanged conclusion — extreme/divergent funding (e.g. high positive funding with flat/falling price) is most reliable combined with OI and price action, not standalone; sources explicitly disclaim giving performance stats. `fundingRate` is already captured and surfaced per-signal; still not promoted to a quality bonus without backtesting against this platform's own trades.
+
+### Changes implemented
+
+No code changes. Static review confirms nothing has drifted since yesterday's commit (HEAD was `a982f7a`, yesterday's own log-only commit — no EMAPerps code landed since):
+
+- `node --check` on every tracked `.js` file in the repo — all clean.
+- Guardrails re-verified with no drift: `MIN_ALERT_QUALITY=95` (83 floor respected), `$200M` volume floor (`quoteVolume < 200_000_000` gate intact), `PAPER_LEVERAGE=5`, `PAPER_SIZE_QUALITY_CEIL=110`, `PAPER_BE_TRIGGER_PCT=10`, RSI gate still `38–56` long / `44–62` short.
+- Grepped for `TODO`/`FIXME`/`XXX`/`ClaudePerps`/`CLAUDEPERPS` markers across `lib/`, `api/`, `emaperps.js`, `emaperps.html` — none found (the one `XXXXXXXX...` hit is the unrelated burn-address placeholder in `lib/meme-autoscan.js`, as every prior day).
+
+After 64 consecutive days of review sweeps with no new EMAPerps code landing and no fresh research finding, the discoverable-by-static-review backlog remains exhausted. No speculative changes made — none of today's research or code review produced data-backed justification for one.
+
+**Considered but deferred** (unchanged — still no trade data to validate any of them against): EMA-pullback volume-confirmation filter (pullback volume < impulse volume), funding-rate-extreme contrarian bonus gated on OI decline + not fighting the BTC 4H macro trend filter, RSI-band widening toward the 55–85 range research keeps surfacing.
+
+### Watch tomorrow
+
+- **Priority, now 64 days running**: network access to `soloris-signals.vercel.app` and `fapi.binance.com` needs to be restored — one `update_environment` (or `create_environment`) approval on a live "Run now" session closes this out.
+- Once access is restored: run the full health check + performance analysis backlog, then backtest the queued filter ideas (volume-confirmation, funding-rate-contrarian+OI, RSI-band widening) before implementing any of them.
+- Next re-notify around day 65 (2026-12-07) if the blocker is still live.
+
+---
+
 ## 2026-12-05
 
 **EMAPerps**: ⚠️ Could not fetch live state — same network blocker, unresolved (day 63).
