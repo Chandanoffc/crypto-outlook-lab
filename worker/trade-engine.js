@@ -342,17 +342,26 @@ async function tick() {
         const currentOpenCount = (memeState.paperTrades.trades || [])
           .filter(t => t.status === "open" && t.realTrade?.status === "open").length;
 
-        // Reject signals older than 15 min — entry price has moved too much since detection
-        const signalAgeMs = now - (pt.openedAt || now);
+        // Reject signals older than 15 min — entry price has moved too much since detection.
+        // Use ?? (not ||) so openedAt=0 is treated as epoch, not as "now".
+        const signalAgeMs = now - (pt.openedAt ?? now);
         if (signalAgeMs > MAX_SIGNAL_AGE_MS && !pt.realTrade) {
           pt.realTrade = { status: "buy_failed", error: "Signal too stale (>15 min)", retryCount: MAX_BUY_RETRIES };
           stateDirty = true;
           err("Skipping stale signal %s (detected %dm ago)", pt.symbol, Math.round(signalAgeMs / 60000));
           continue;
         }
-        // SOL circuit breaker — pause new entries when SOL is in risk-off mode
+        // SOL circuit breaker — pause new entries when SOL is in risk-off mode.
+        // If the signal has been blocked by SOL regime past its 15 min window, expire it now
+        // rather than letting it loop indefinitely (the BUFFVAULT trap).
         if (solRegimePaused && !pt.realTrade) {
-          log("SOL regime risk-off — skipping new buy for %s", pt.symbol);
+          if (signalAgeMs > MAX_SIGNAL_AGE_MS) {
+            pt.realTrade = { status: "buy_failed", error: "Signal expired during SOL regime block", retryCount: MAX_BUY_RETRIES };
+            stateDirty = true;
+            err("Signal %s expired while SOL regime was blocking (%dm old) — discarding", pt.symbol, Math.round(signalAgeMs / 60000));
+          } else {
+            log("SOL regime risk-off — skipping new buy for %s", pt.symbol);
+          }
           continue;
         }
         // Cap concurrent open real trades — re-checked each iteration so serial buys respect the cap
