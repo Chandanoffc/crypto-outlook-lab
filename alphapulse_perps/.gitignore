@@ -1,4 +1,6 @@
 .env
 alphapulse_state.json
 alphapulse_state.db
+alphapulse_shadow.jsonl
+alphapulse_perf.json
 node_modules/
