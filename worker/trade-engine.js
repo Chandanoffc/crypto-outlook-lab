@@ -110,10 +110,8 @@ async function saveIfDirty(force = false) {
 // ── Price tick (fast — runs every 15s independently of buys) ──────────────────
 // Checks prices, fires SL/TP, executes sells. Never blocked by buy transactions.
 async function priceTick() {
-  log("priceTick() start");
   const now      = Date.now();
   const settings = await getSettings();
-  log("priceTick() settings loaded");
   const webhook          = settings.discordWebhook   || process.env.DISCORD_WEBHOOK || "";
   const liveTradeWebhook = settings.liveTradeWebhook || process.env.LIVE_TRADE_WEBHOOK || webhook;
 
@@ -276,10 +274,8 @@ async function priceTick() {
 // priceTick() runs every 15s via priceLoop() — do NOT call it here too.
 // Calling it from both loops causes concurrent duplicate sell attempts on the same trade.
 async function tick() {
-  log("tick() start");
   const now      = Date.now();
   const settings = await getSettings();
-  log("tick() settings loaded");
   const webhook          = settings.discordWebhook   || process.env.DISCORD_WEBHOOK || "";
   const liveTradeWebhook = settings.liveTradeWebhook || process.env.LIVE_TRADE_WEBHOOK || webhook;
   const liveEnabled      = !!(process.env.TRADING_WALLET_PRIVKEY) && !settings.liveTrading?.paused;
