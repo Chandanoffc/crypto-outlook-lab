@@ -84,7 +84,10 @@ async function checkSolRegime() {
   if (now - lastSolRegimeAt < SOL_REGIME_CHECK_MS) return; // use cached value
   lastSolRegimeAt = now;
   try {
-    const r = await fetch("https://api.dexscreener.com/latest/dex/tokens/So11111111111111111111111111111111111111112");
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 8000);
+    const r = await fetch("https://api.dexscreener.com/latest/dex/tokens/So11111111111111111111111111111111111111112", { signal: ctrl.signal });
+    clearTimeout(tid);
     const d = await r.json();
     const sol = (d.pairs || []).find(p => p.chainId === "solana" && p.quoteToken?.symbol === "USDC");
     if (!sol) return;
