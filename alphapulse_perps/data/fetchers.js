@@ -9,13 +9,19 @@ const HYPERLIQUID_API = "https://api.hyperliquid.xyz/info";
 
 // Map AlphaPulse tickers → exchange symbols
 const BINANCE_SYMBOLS = {
-  BTC: "BTCUSDT",
-  ETH: "ETHUSDT",
-  SOL: "SOLUSDT",
-  SUI: "SUIUSDT",
+  BTC:  "BTCUSDT",
+  ETH:  "ETHUSDT",
+  SOL:  "SOLUSDT",
+  SUI:  "SUIUSDT",
   LINK: "LINKUSDT",
   AVAX: "AVAXUSDT",
-  BNB: "BNBUSDT",
+  BNB:  "BNBUSDT",
+  OP:   "OPUSDT",
+  ARB:  "ARBUSDT",
+  WIF:  "WIFUSDT",
+  BONK: "1000BONKUSDT",
+  TIA:  "TIAUSDT",
+  SEI:  "SEIUSDT",
 };
 
 const HYPERLIQUID_SYMBOLS = {

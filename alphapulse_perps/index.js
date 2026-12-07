@@ -18,7 +18,7 @@ const { logShadow }        = require("./state/shadow_logger");
 const { recordSignal, updateOutcomes, getStats } = require("./state/performance");
 const { sendAlphaEmbed, sendTestEmbed }           = require("./discord/sender");
 
-const TICKERS = ["BTC", "ETH", "SOL", "HYPE", "SUI", "LINK", "AVAX", "BNB"];
+const TICKERS = ["BTC", "ETH", "SOL", "HYPE", "SUI", "LINK", "AVAX", "BNB", "OP", "ARB", "WIF", "BONK", "TIA", "SEI"];
 const MIN_SCORE        = Number(process.env.ALPHAPULSE_MIN_SCORE        ?? 80);
 const MIN_GATES        = 3; // 4 real gates — need at least 3 passing
 const SCAN_INTERVAL_MIN = Number(process.env.ALPHAPULSE_SCAN_INTERVAL_MIN ?? 60);
