@@ -40,6 +40,23 @@ None. Ran a thorough manual code review of the full EMAPerps engine (`lib/emaper
 
 - **Priority, now critical — 67 consecutive days blocked**: this needs a human to approve network access (via "Run now" + approving the prompt, or manually in environment settings) before any further health check, performance analysis, or data-driven strategy change can happen. The agent cannot resolve this itself.
 - Once access is restored: run the full Task 1 health check + Task 3 performance analysis immediately, then revisit the RSI-band, funding-rate-bonus, and volume-confirmation ideas against real trade data.
+- **New (see below): scheduled GitHub Actions appear to be firing far less often than their cron configures — worth investigating even before the egress blocker is fixed.**
+
+---
+
+### ⚠️ New finding: scheduled GitHub Actions are firing at a fraction of their configured frequency
+
+Checked via `gh run list` (not done on any prior day — previous entries only checked `conclusion == success`, never actual run cadence vs. the cron schedule). All runs *succeed* when they run, but they are not running nearly as often as configured:
+
+- **`Hourly Scan`** (`cron: "0 * * * *"`, i.e. every hour) — actual gaps between the last 30 runs ranged ~5–12 hours. Roughly 2–3 runs/day instead of the expected 24.
+- **`Upbit Listing Alerts`** (`cron: "*/5 * * * *"`, every 5 minutes) — same pattern, ~2–3 runs/day instead of ~288.
+- **`Daily Strategy Digest`** (`cron: "0 9 * * *"`, i.e. 09:00 UTC) — actually firing between 17:00–22:00 UTC each day, 8–13 hours late (still only once/day, so the Discord digest itself isn't broken, just very late).
+
+This looks like systemic GitHub Actions scheduled-workflow throttling/delay on this repo/account (a known GitHub Actions limitation: scheduled ["schedule"] events are deprioritized under shared-runner queue load and can silently skip or delay well beyond their cron interval — this is not something `--fail`/exit-code checks will ever catch, since the runs that do fire complete successfully). If this has been happening for the full 67-day window, the EMAPerps engine has likely been scanning for new entries only ~2–3 times/day instead of hourly, which would materially reduce the number of valid setups caught — independent of, and probably more consequential than, this agent's own egress block.
+
+**Not fixed today** — the best fix (Vercel's own native Cron Jobs, configured in `vercel.json`, which bypasses GitHub's Actions queue entirely and is already wired for `api/cron-scan` per that file's own header comment) requires knowing the Vercel plan tier: Hobby/free plans cap Vercel Cron at once per day, so blindly setting `"crons": [{"path": "/api/cron-scan", "schedule": "0 * * * *"}]` in `vercel.json` could fail validation or silently not deploy as intended on the wrong plan. Flagging for a human decision rather than guessing at a production deploy config.
+
+**Recommended next step**: confirm the Vercel plan tier, then either (a) add a native Vercel Cron entry for `/api/cron-scan` (hourly, if Pro) and drop the GitHub Actions `Hourly Scan` workflow, or (b) point an external scheduler (cron-job.org, EasyCron — both have reliable free tiers) directly at the API endpoints instead of relying on GitHub Actions' scheduler for anything more frequent than daily.
 
 ---
 
