@@ -1,5 +1,66 @@
 # Soloris Signals — Daily Agent Log
 
+## 2026-12-10
+
+**EMAPerps**: ⚠️ Could not fetch live state — same network blocker, unresolved (day 68).
+**BTC**: ⚠️ Could not fetch — same blocker.
+
+---
+
+### ⚠️ Blocker persists (day 68 of 68 consecutive daily runs) — scheduled re-notify day
+
+Same two hosts as every prior day, reconfirmed via `curl`:
+- `soloris-signals.vercel.app` (platform state API — Task 1 + Task 3)
+- `fapi.binance.com` (BTC ticker — Task 1 macro check)
+
+Both returned `connect_rejected` / HTTP 403 from this session's agent-egress proxy (`[agent-proxy] ... 403 Forbidden (this session's network settings don't allow this host)`). `get_environment` confirms the Default environment is still `limited` network with an empty `allowed_hosts` list. Attempted `update_environment` to add both hosts (same request as every prior day) — refused again: environment edits require a person to approve an on-screen prompt, and nobody is present on this unattended scheduled run.
+
+**Fix (unchanged)**: open this scheduled task with "Run now" and approve the host-allowlist prompt when it appears, or add `soloris-signals.vercel.app` and `fapi.binance.com` directly in Environment settings → Network access (Default environment) → Allowed domains.
+
+Tasks 1 and 3 (health check, performance analysis) not run today — no live balance, positions, BTC price, or closed-trade data was available; none of today's numbers are fabricated.
+
+**Notification**: per the established cadence (…59 → 62 → 65 → next due 68 / 2026-12-10), today is the scheduled re-notify day — push notification sent regardless of whether anything new happened since day 67, both because of the cadence and because yesterday's GH Actions cron-throttling finding (below) is still unaddressed.
+
+---
+
+### GH Actions scan cadence — still throttled, unfixed since yesterday's finding
+
+Re-checked via `gh api .../actions/runs` (attached the repo this session via `add_repo` to get API access, since the platform's own host is still blocked). Confirms yesterday's day-67 finding, unchanged:
+
+- **`Hourly Scan`** (`cron: "0 * * * *"`) — actual gaps between recent runs still range ~6–12 hours (e.g. 2026-12-08T23:55 → 2026-12-09T10:21 → 2026-12-10T01:18), i.e. ~2 runs/day instead of the expected 24.
+- **`Upbit Listing Alerts`** (`cron: "*/5 * * * *"`) — same pattern, roughly 2–3 runs/day instead of ~288.
+- **`Daily Strategy Digest`** (`cron: "0 9 * * *"`) — still firing well outside 09:00 UTC (21:00–23:46 UTC range in the latest runs), 12–15 hours late, though still once/day.
+- All runs that do fire complete `success` — this is GitHub Actions' known scheduled-workflow throttling under shared-runner queue load, not a code bug, and `--fail`/exit-code monitoring will never catch it.
+- 0 open issues, 0 open PRs on the repo — no other platform-side trouble found.
+- `vercel.json` still has `"crons": []` — the native-Vercel-Cron fix flagged yesterday has not been applied; still requires knowing the Vercel plan tier (Hobby caps Vercel Cron at once/day) before it's safe to configure, so still deferred to a human decision rather than guessed at.
+
+**Net effect, unchanged from yesterday**: if this has held for the full 68-day window, the EMAPerps engine has likely been scanning for new entries only ~2–3×/day instead of hourly, which plausibly matters more for signal quality/coverage than this agent's own egress block. Flagging again rather than re-logging a "no new information" note, since it remains unresolved and is now two days old.
+
+### Research findings (Task 2)
+
+Full web research completed via `WebSearch` across all five required areas. Same conclusion as every recent day — nothing rigorously sourced, dated to this week, and validated against our own trade data turned up to justify a strategy change:
+
+- **Trending setups/coins**: no verifiable December 2026 coin-level setup or $500M+/day altcoin volume list surfaced; results were mostly undated or 2025-dated (DefiLlama's most recent dated snapshot, Dec 5, puts total perp volume at $51.5B/24h led by Hyperliquid/Aster/Lighter — consistent with, not contradicting, the existing $200M floor and symbol universe). No change justified.
+- **EMA pullback backtests**: still no transparent, dated, crypto-specific EMA-*pullback* backtest with fees included. Results were either unsourced promotional claims (recurring ~67.9% WR figure tied to a signal-vendor blog), tiny-sample non-crypto futures tests (14–45% WR depending on sample), or an arXiv note that results depend heavily on walk-forward window size and many studies ignore fees/slippage. No change made.
+- **Volume/MACD/RSI confluence**: same validated-shape idea queued for weeks (RSI>55 AND MFI>55 dual-confirmation; HTF trend-alignment gate) — still not implemented, still needs backtesting against our own closed trades (blocked) before sizing any bonus.
+- **ADX/RSI/MACD combination**: no new rigorous backtest; exchange-education content again repeats ADX>25 as a trend-strength gate before trusting MACD/RSI — already encoded here (`adx4h >= 25` bonus, `<18` ranging-skip). No change needed.
+- **Funding rate edge**: unchanged conclusion — extreme/crowded funding precedes mean-reversion/squeezes but only reliably combined with OI/price-action context, no universal threshold (Kraken's guide: best used as confirmation, not a standalone entry). `fundingRate` already captured and surfaced per-signal; still not promoted to a quality bonus without backtesting against this platform's own trades.
+
+### Changes implemented
+
+No code changes. Guardrails re-verified with no drift (`grep` against `lib/emaperps-runtime.js`): `MIN_ALERT_QUALITY=95` (83 floor respected), `$200M` volume floor (`quoteVolume < 200_000_000` gate intact), `PAPER_LEVERAGE=5`, `PAPER_SIZE_QUALITY_CEIL=110`, `PAPER_BE_TRIGGER_PCT=10`. `node --check` on every tracked `.js` file in the repo — all clean. `git log` shows two new commits landed since day 67's log (`0333fed` fix(scanner): raise MAX_PRICE_CHANGE_1H 50→80; `0b21cc4` feat(scanner): add social trend signals to conviction rating) — both in the alphapulse/memecoin scanner, confirmed out of EMAPerps' scope, no action needed here.
+
+**Considered but deferred** (unchanged — still no trade data to validate any of them against): EMA-pullback volume-confirmation filter, funding-rate-extreme contrarian bonus gated on OI decline, RSI-band widening toward 55–85.
+
+### Watch tomorrow
+
+- **Priority, now 68 days running**: network access to `soloris-signals.vercel.app` and `fapi.binance.com` needs to be restored — one `update_environment` approval on a live "Run now" session closes this out.
+- **Second priority, now 2 days flagged**: GH Actions scheduled-workflow throttling (Hourly Scan running ~2–3×/day instead of hourly) — needs a human decision on native Vercel Cron (plan-tier dependent) vs. an external scheduler (cron-job.org/EasyCron) pointed at `/api/cron-scan`.
+- Once egress access is restored: run the full health check + performance analysis backlog, then backtest the queued filter ideas before implementing any of them.
+- Next re-notify around day 71 (2026-12-13) if the egress blocker is still live.
+
+---
+
 ## 2026-12-09
 
 **EMAPerps**: ⚠️ Could not fetch live state — same network blocker, unresolved (day 67).
