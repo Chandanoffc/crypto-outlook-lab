@@ -31,13 +31,14 @@ vercel dev
 
 Then open the local URL Vercel prints, usually [http://localhost:3000](http://localhost:3000).
 
-The main analysis dashboard is at `/`, and the automated paper-trader page is at `/paper.html`.
+`/` redirects to the main EMA Perps dashboard at `/emaperps.html`.
 
 Live deployment:
-- Main: [https://soloris-signals.vercel.app](https://soloris-signals.vercel.app)
-- Auto Trade: [https://soloris-signals.vercel.app/paper.html](https://soloris-signals.vercel.app/paper.html)
-- Signals Arena: [https://soloris-signals.vercel.app/arena.html](https://soloris-signals.vercel.app/arena.html)
-- EMA Signals: [https://soloris-signals.vercel.app/tradez.html](https://soloris-signals.vercel.app/tradez.html)
+- EMA Perps (main, auto paper-trader): [https://soloris-signals.vercel.app/emaperps.html](https://soloris-signals.vercel.app/emaperps.html)
+- TokenScan: [https://soloris-signals.vercel.app/tokenscan.html](https://soloris-signals.vercel.app/tokenscan.html)
+- MemeScreener: [https://soloris-signals.vercel.app/memescreener.html](https://soloris-signals.vercel.app/memescreener.html)
+- TA Perps: [https://soloris-signals.vercel.app/taperps.html](https://soloris-signals.vercel.app/taperps.html)
+- Breakout: [https://soloris-signals.vercel.app/breakout.html](https://soloris-signals.vercel.app/breakout.html)
 
 ## Upbit 24/7 alerts
 
@@ -70,10 +71,6 @@ Once `DATABASE_URL` is present, the app will lazily create these tables on first
 - `signal_events`
 - `trade_events`
 - `alert_deliveries`
-
-You can also initialize the schema manually one time from the browser or with `curl`:
-
-- [https://soloris-signals.vercel.app/api/init-db](https://soloris-signals.vercel.app/api/init-db)
 
 Reference schema: [`db/schema.sql`](./db/schema.sql)
 
