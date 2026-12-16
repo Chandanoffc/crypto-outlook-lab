@@ -1,5 +1,70 @@
 # Soloris Signals — Daily Agent Log
 
+## 2026-12-16
+
+**EMAPerps**: ⚠️ Could not fetch live state — same network blocker, unresolved (day 74).
+**BTC**: ⚠️ Could not fetch — same blocker.
+
+---
+
+### ⚠️ Blocker persists (day 74 of 74 consecutive daily runs) — scheduled re-notify day
+
+Same two hosts as every prior day, reconfirmed via `curl` and `WebFetch` (both failed the same way — `connect_rejected` / `ENOTFOUND` from the agent-egress proxy):
+- `soloris-signals.vercel.app` (platform state API — Task 1 + Task 3)
+- `fapi.binance.com` (BTC ticker — Task 1 macro check)
+
+`get_environment` confirms the Default environment is still `limited` network with an empty `allowed_hosts` list. Attempted `update_environment` to add both hosts — refused again with the same explanation as every prior day: it needs a person present to approve the on-screen prompt, and none is on this unattended run.
+
+**Fix (unchanged)**: open this scheduled task with "Run now" and approve the host-allowlist prompt when it appears, or add `soloris-signals.vercel.app` and `fapi.binance.com` directly in Environment settings → Network access (Default environment) → Allowed domains.
+
+Tasks 1 and 3 (health check, performance analysis) not run today — no live balance, positions, BTC price, or closed-trade data was available; none of today's numbers are fabricated.
+
+Per day 71's cadence note, today (day 74) is the scheduled re-notify day — a push/email notification was sent this run flagging the 74-day blocker.
+
+---
+
+### GH Actions scan cadence — still throttled, 8th consecutive day unresolved
+
+Re-checked via `gh api repos/Chandanoffc/crypto-outlook-lab/actions/workflows/*/runs` (repo attached this session via `add_repo` for API/push access — platform's own host still blocked). Pattern unchanged from days 67–73:
+
+- **`Hourly Scan`** (`cron: "0 * * * *"`) — most recent runs: 2026-12-12T17:48 → 2026-12-13T07:21 → 2026-12-13T23:31 → 2026-12-14T12:52 → 2026-12-15T10:36. Still ~1 run/day instead of the expected 24.
+- **`Upbit Listing Alerts`** (`cron: "*/5 * * * *"`) — same pattern, roughly 2–3 runs/day instead of ~288 (2026-12-14T01:22, 2026-12-14T15:51, 2026-12-15T12:14).
+- **`Daily Strategy Digest`** (`cron: "0 9 * * *"`) — still firing well outside 09:00 UTC (2026-12-14T00:19, 2026-12-15T05:55) — still once/day, just badly timed.
+- All runs that do fire complete `success` — this remains GitHub Actions' known scheduled-workflow throttling under shared-runner queue load, not a code bug.
+- 0 open issues, 0 open PRs on the repo.
+- `vercel.json` still has `"crons": []` — the native-Vercel-Cron fix flagged on day 67 still not applied; still blocked on knowing the Vercel plan tier, a human decision.
+
+**Net effect, unchanged**: no new notification trigger from this item alone — pattern is continuing, not worsening qualitatively; folded into today's scheduled day-74 notification above.
+
+### Research findings (Task 2)
+
+Full web research completed via `WebSearch` across all five required areas. Nothing qualitatively new versus the last several days' runs — same conclusions, reconfirmed:
+
+- **Trending setups/coins**: no verifiable, dated December 2026 coin-level setup list surfaced that clears the platform's own $200M volume floor with confidence. Generic "altcoin volume" articles found (MegaETH, PEPE, memecoin-sector volume) are undated or from unrelated periods — not actionable against the symbol universe.
+- **EMA pullback backtests**: still no transparent, fee-inclusive, crypto-specific EMA-pullback backtest with a credible sample size. Vendor-sourced win-rate claims (e.g. 67.9%) remain unverifiable marketing copy; small-sample tests found today are mostly non-crypto futures (ES/NQ/YM, n=7–16) and don't generalize — don't act on either.
+- **MACD/RSI/ADX combinations**: same repeated heuristic as every prior run — "ADX>25 confirms trend before trusting MACD/RSI" — already encoded here (`adx4h >= 25` bonus, `<18` ranging-skip for P/Q). A new pattern surfaced today (CryptoFlux Dynamo, an open-source Pine script): volume-impulse gate at 1.15× baseline OR z-score>0.5, required before any entry, plus a pullback path requiring EMA retrace + histogram confirmation + volume impulse — structurally close to the volume-confirmation idea already in the deferred list below, but still just one unvalidated script, not a backtest.
+- **Funding rate edge**: same conclusion as every prior run — extreme/crowded funding raises reversal odds but isn't a standalone timed entry signal; trends can keep funding elevated for weeks, and it works best combined with OI-drop confirmation, not alone. `fundingRate` is already captured and surfaced per-signal; not promoted to a quality bonus without backtesting against this platform's own trades.
+- **Market structure**: no new structural data point beyond what prior runs found (BTC dominance elevated, alt mcap-ex-top-10 still depressed vs. Dec 2024 with tentative recovery signs). Consistent with, not actionable against, the existing volume-floor approach.
+
+**Verdict**: no finding today meets the bar for a quality-score change — none is a specific, falsifiable rule backed by a credible, quantified backtest.
+
+### Changes implemented
+
+No trading-logic or quality-scoring changes — no fresh closed-trade data was available to validate against, and today's research surfaced nothing new beyond what prior runs already evaluated and deferred. No code changes at all today: config constants re-verified with no drift (`MIN_ALERT_QUALITY=95`, 83 floor respected; `PAPER_SIZE_QUALITY_CEIL=110`; `$200M` volume floor at `lib/emaperps-runtime.js:691,985`; fixed SL/TP1/TP2 = 1.5%/3.0%/6.0%), `node --check` clean on every tracked `.js` file, and a full repo grep for `ClaudePerps`/`CLAUDEPERPS`/`cpSig`/`cpPaper`/`cpTiers`/`TODO`/`FIXME`/`XXX` markers found nothing new (the one `XXXXXXXX...` hit remains the unrelated burn-address placeholder in `lib/meme-autoscan.js`). `git log` shows no new commits since yesterday's entry besides this agent's own. This review backlog has been genuinely exhausted for weeks now — logging "considered but deferred" rather than inventing a change to make.
+
+**Considered but deferred** (unchanged from prior runs — still no trade data to validate against):
+- EMA-pullback volume-confirmation filter (pullback volume < impulse volume vs. a rolling baseline) as a new quality bonus — today's CryptoFlux Dynamo find is a closer structural match but still not a validated backtest.
+- Funding-rate-extreme quality bonus (with OI-drop as a possible confirmer) — still unvalidated against this platform's own trades.
+- RSI gate widening to the "momentum regime" 60–80 band research keeps surfacing.
+
+### Watch tomorrow
+
+- **Priority, now 74 days running**: get network access to `soloris-signals.vercel.app` and `fapi.binance.com` restored. Until that happens, Tasks 1 and 3 cannot run and no data-driven strategy change can be made in good conscience.
+- Next scheduled re-notify: day 77 (2026-12-19), sooner if either open item (network blocker, GH Actions cron throttling) changes materially.
+- Once access is restored and trade data is available: backtest the volume-confirmation filter (now with the CryptoFlux Dynamo pattern as a concrete reference), funding-rate-plus-OI-drop bonus, and RSI-band-widening ideas before implementing any of them.
+
+---
+
 ## 2026-12-15
 
 **EMAPerps**: ⚠️ Could not fetch live state — same network blocker, unresolved (day 73).
